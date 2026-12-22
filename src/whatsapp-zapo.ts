@@ -33,6 +33,7 @@ import whatsappClientPool from "./connection";
 import loadAvatars from "./functions/loadAvatars";
 import Log from "./log";
 import { SessionTracker, waitUntil } from "./session-status";
+import { ZapoWebVersions } from "./zapo-web-version";
 import { ParsedMessage, SendFileOptions } from "./types";
 import {
   encodeParsedMessage,
@@ -95,6 +96,7 @@ function resolveLogLevel(value: string | undefined): LogLevel {
 const zapoLogger = new ConsoleLogger(
   resolveLogLevel(process.env["ZAPO_LOG_LEVEL"]),
 );
+const webVersions = new ZapoWebVersions(zapoLogger);
 
 // Same fallback chain as the Baileys auth state, so an existing BAILEYS_AUTH_DB_*
 // setup works without new variables. The zapo tables need MySQL 5.7+ (utf8mb4 keys).
@@ -144,6 +146,7 @@ class WhatsappZapoInstance {
   private store: WaStore | null = null;
   private reconnectAttempts: number = 0;
   private reconnectTimer: NodeJS.Timeout | null = null;
+  private webVersion: string | undefined;
   private inboundChain: Promise<void> = Promise.resolve();
   private contactQueues: Map<string, Array<() => Promise<void>>> = new Map();
   private contactProcessing: Map<string, boolean> = new Map();
@@ -338,7 +341,13 @@ class WhatsappZapoInstance {
       {
         store: this.getStore(),
         sessionId: this.sessionId,
-        recoverFromClientTooOld: true,
+        version: async () => {
+          const version = await webVersions.resolve();
+          if (client === this.client) this.webVersion = version;
+          return version;
+        },
+        // Only scheduleReconnect should retry a rejected handshake.
+        recoverFromClientTooOld: false,
         markOnlineOnConnect: process.env["ZAPO_MARK_ONLINE_ON_CONNECT"] === "true",
         history: { enabled: true },
       },
@@ -431,7 +440,7 @@ class WhatsappZapoInstance {
     try {
       await axios.post(`${this.requestURL}/qr/${this.whatsappNumber}`, { qr });
       logWithDate(
-        `[${this.clientName} - ${this.whatsappNumber}] QR success => ${qr.slice(0, 30)}...`,
+        `[${this.clientName} - ${this.whatsappNumber}] QR delivered to backend.`,
       );
     } catch (err: any) {
       logWithDate(
@@ -513,6 +522,12 @@ class WhatsappZapoInstance {
       return;
     }
 
+    if (
+      this.webVersion &&
+      (event.code === 405 || event.reason === "failure_client_too_old")
+    ) {
+      webVersions.reject(this.webVersion);
+    }
     this.scheduleReconnect(client);
   }
 

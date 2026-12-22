@@ -232,6 +232,9 @@ wa-client-lite/
 
 - Conexão direta via WebSocket, mesma biblioteca usada pelo wwebjs-api
 - Requer Node.js 20.9+ e ffmpeg no PATH (conversão de áudio)
+- Para compilar a versão atual, use o `package-lock.json` com `npm ci` em uma pasta de build limpa e execute `npx tsc`. O `dist` histórico do Git está desatualizado.
+- O cliente consulta a revisão do WhatsApp Web ao conectar, com limite de 5 segundos e cache compartilhado de 6 horas. Se a consulta falhar, mantém a última revisão válida ou a incluída no Zapo. A rejeição 405 antecipa a atualização na próxima reconexão, sem apagar o pareamento. Uma sessão já desvinculada pode exigir novo QR.
+- Para verificar o adaptador e a recuperação da conexão sem vincular um telefone, execute `npm run test:zapo`.
 - Sessão guardada em tabelas `zapo_*` num MySQL 5.7+ (variáveis `ZAPO_DB_*`, com fallback para `BAILEYS_AUTH_DB_*`)
 - Com MySQL mais antigo, use `ZAPO_STORE=sqlite`: a sessão vai para `zapo-sessions/<cliente>_<numero>.sqlite` (pasta configurável em `ZAPO_SQLITE_DIR`)
 - Não implementa `load-messages`, `load-contacts` nem mensagens automáticas
